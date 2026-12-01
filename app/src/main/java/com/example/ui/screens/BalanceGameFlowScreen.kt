@@ -91,7 +91,7 @@ private enum class GameFlowStep {
     RECOMMENDED_PLACES
 }
 
-private data class AxisComparisonItem(
+internal data class AxisComparisonItem(
     val leftLabel: String,
     val rightLabel: String,
     val leftVotes: List<String>,
@@ -100,7 +100,7 @@ private data class AxisComparisonItem(
     val hashtag: String
 )
 
-private data class ChemiComputedReport(
+internal data class ChemiComputedReport(
     val memberCount: Int,
     val memberNames: List<String>,
     val headline: String,
@@ -439,7 +439,7 @@ fun BalanceGameFlowScreen(
                 .fillMaxSize()
                 .padding(bottom = innerPadding.calculateBottomPadding())
                 .background(softBg)
-                .then(if (header == null || (flowStep != GameFlowStep.QUESTIONS && flowStep != GameFlowStep.COMPLETED)) Modifier.statusBarsPadding() else Modifier)
+                .then(if (header == null || (flowStep != GameFlowStep.QUESTIONS && flowStep != GameFlowStep.COMPLETED && flowStep != GameFlowStep.CHEMI_RESULT)) Modifier.statusBarsPadding() else Modifier)
         ) {
             when (flowStep) {
                 GameFlowStep.QUESTIONS -> {
@@ -505,7 +505,15 @@ fun BalanceGameFlowScreen(
                         members = members,
                         answersByMember = answersByMember
                     )
-                    ChemiAnalysisResultCard(
+                    if (header != null) {
+                        // 여행방(2명 이상): 여행방 헤더 위에 케미 분석 결과 팝업
+                        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) { header() }
+                        BalanceChemiResultDialog(
+                            report = report,
+                            onClose = handleCloseResult,
+                            onOpenRecommendedPlaces = { flowStep = GameFlowStep.RECOMMENDED_PLACES }
+                        )
+                    } else ChemiAnalysisResultCard(
                         report = report,
                         onBackToCompleted = { flowStep = GameFlowStep.COMPLETED },
                         onClose = handleCloseResult,
