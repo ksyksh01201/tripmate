@@ -1782,7 +1782,9 @@ private fun fixedAxisPair(index: Int): Pair<String, String> {
     val fixedAxes = listOf(
         "감성" to "핫플",
         "자연" to "도시",
-        "로컬" to "유명"
+        "로컬" to "유명",
+        "액티비티" to "휴식",
+        "맛집탐방" to "카페투어"
     )
     return fixedAxes[index % fixedAxes.size]
 }
@@ -1794,7 +1796,7 @@ private fun buildChemiReport(
     answersByMember: Map<Int, Map<Int, String>>
 ): ChemiComputedReport {
     val memberCount = members.size
-    val targetQuestions = questions.take(3)
+    val targetQuestions = questions.take(5)
 
     val axes = targetQuestions.mapIndexed { idx, q ->
         val leftVotes = mutableListOf<String>()
