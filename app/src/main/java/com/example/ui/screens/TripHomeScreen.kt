@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -64,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.R
 import com.example.data.BalanceGameManager
 import com.example.data.RecommendedPlace
 import com.example.data.TripMemberSummary
@@ -74,6 +77,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import kotlin.math.abs
+
+private const val INSTAGRAM_CARD_NEWS_URL = "https://www.instagram.com/p/DbfkzHoGPaU"
 
 private fun buildPresetMembers(count: Int, baseNames: List<String>): List<String> {
     val targetCount = count.coerceIn(2, 4)
@@ -96,13 +101,23 @@ fun TripHomeScreen(
     onOpenChemiResult: () -> Unit,
     onSelectPlace: (RecommendedPlace) -> Unit = {},
     // 여행방 연결: 아래 탭(0 여행홈, 1 일정, 2 가계부)을 누르면 여행방 탭으로 이동
-    onRoomTabSelected: (Int) -> Unit = {}
+    onRoomTabSelected: (Int) -> Unit = {},
+    // 여행방에서 쓸 때 위쪽 헤더를 바꿔 끼우는 자리
+    header: (@Composable () -> Unit)? = null,
+    // 여행방에서 쓸 때 아래 탭을 여행방 것으로 바꿔 끼우는 자리
+    bottomBar: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     val manager = remember { BalanceGameManager() }
     val mainBlue = Color(0xFF3B82F6)
     val darkBlueCard = Color(0xFF2B6CE6)
     val accentOrange = Color(0xFFF97316)
+
+    val openInstagramCardNews: () -> Unit = {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(INSTAGRAM_CARD_NEWS_URL))
+        // 인스타그램/브라우저 앱이 없으면 앱이 꺼지지 않게 막기
+        runCatching { context.startActivity(intent) }
+    }
 
     var activeMemberCount by rememberSaveable(tripId) {
         mutableIntStateOf(initialMemberCount.coerceIn(2, 4))
@@ -142,26 +157,6 @@ fun TripHomeScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedPlaceDialog by remember { mutableStateOf<RecommendedPlace?>(null) }
     var isHotspotExpanded by remember { mutableStateOf(false) }
-
-    val fallbackHotspotUrl = remember(destination) {
-        reliableFallbackPhotoUrl("$destination 핫플레이스", "명소", 0)
-    }
-    var hotspotPhotoUrl by remember(destination) {
-        mutableStateOf(fallbackHotspotUrl)
-    }
-
-    LaunchedEffect(destination, recommendedPlaces) {
-        val targetPlace = recommendedPlaces.firstOrNull()
-        val fetched = fetchBestMatchingPhotoUrl(
-            placeName = targetPlace?.name ?: "$destination 핫플레이스",
-            destination = destination,
-            category = targetPlace?.category ?: "명소",
-            pickIndex = 0
-        )
-        if (!fetched.isNullOrBlank()) {
-            hotspotPhotoUrl = fetched
-        }
-    }
 
     DisposableEffect(tripId, selectedSchedulePlaces) {
         val gameCountListener = manager.listenToLatestGameMemberCount(
@@ -217,7 +212,7 @@ fun TripHomeScreen(
     Scaffold(
         containerColor = Color(0xFFF7F9FC),
         bottomBar = {
-            TripHomeBottomBar(
+            if (bottomBar != null) bottomBar() else TripHomeBottomBar(
                 selectedTab = selectedTab,
                 mainBlue = mainBlue,
                 onTabSelected = { selectedTab = it; onRoomTabSelected(it) }
@@ -230,6 +225,8 @@ fun TripHomeScreen(
                 .padding(bottom = innerPadding.calculateBottomPadding())
                 .verticalScroll(rememberScrollState())
         ) {
+            // 여행방 공통 헤더가 있으면 그걸 쓰고, 없으면 원래 헤더
+            if (header != null) header() else {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -347,6 +344,7 @@ fun TripHomeScreen(
                     }
                 }
             }
+            }
 
             Spacer(modifier = Modifier.height(18.dp))
 
@@ -452,20 +450,19 @@ fun TripHomeScreen(
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
-
                 if (!isHotspotExpanded) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(Color.White)
-                            .clickable { isHotspotExpanded = true }
+                            .clickable { openInstagramCardNews() }
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AsyncImage(
                             model = ImageRequest.Builder(context)
-                                .data(hotspotPhotoUrl)
+                                .data(R.drawable.hotspot_card_news)
                                 .crossfade(true)
                                 .build(),
                             contentDescription = "$destination 핫플레이스",
@@ -473,12 +470,7 @@ fun TripHomeScreen(
                             modifier = Modifier
                                 .size(60.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFFE2E8F0)),
-                            onError = {
-                                if (hotspotPhotoUrl != fallbackHotspotUrl) {
-                                    hotspotPhotoUrl = fallbackHotspotUrl
-                                }
-                            }
+                                .background(Color(0xFFE2E8F0))
                         )
 
                         Spacer(modifier = Modifier.width(12.dp))
@@ -500,11 +492,16 @@ fun TripHomeScreen(
                             )
                         }
 
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "펼치기",
-                            tint = Color(0xFF999999)
-                        )
+                        IconButton(
+                            onClick = { isHotspotExpanded = true },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "펼치기",
+                                tint = Color(0xFF999999)
+                            )
+                        }
                     }
                 } else {
                     val featuredSpot = recommendedPlaces.firstOrNull()
@@ -514,21 +511,16 @@ fun TripHomeScreen(
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(18.dp))
                             .background(Color(0xFF1E293B))
-                            .clickable { isHotspotExpanded = false }
+                            .clickable { openInstagramCardNews() }
                     ) {
                         AsyncImage(
                             model = ImageRequest.Builder(context)
-                                .data(hotspotPhotoUrl)
+                                .data(R.drawable.hotspot_card_news)
                                 .crossfade(true)
                                 .build(),
                             contentDescription = "$destination TRAVEL SPOT",
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                            onError = {
-                                if (hotspotPhotoUrl != fallbackHotspotUrl) {
-                                    hotspotPhotoUrl = fallbackHotspotUrl
-                                }
-                            }
+                            modifier = Modifier.fillMaxSize()
                         )
 
                         Box(
@@ -561,7 +553,8 @@ fun TripHomeScreen(
                                 .align(Alignment.TopEnd)
                                 .padding(12.dp)
                                 .size(28.dp)
-                                .background(Color.Black.copy(alpha = 0.35f), CircleShape),
+                                .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                                .clickable { isHotspotExpanded = false },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
